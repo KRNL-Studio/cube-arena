@@ -3,7 +3,8 @@
 //   GET  /api/admin/suites?limit=50                 recent suites with their grades, and each kind's current version
 //   GET  /api/admin/suites?id=…                     one suite and its tests
 //   POST /api/admin/suites {kind, model_id, effort, harness, credit}   create a Verified suite named from the catalog
-//   POST /api/admin/suites {kind, model_name, model, model_id, effort, agent}   operator only: any name
+//   POST /api/admin/suites {kind, model_name, model, model_id, effort, agent}   operator only: any name, and the private
+//                                                   kinds (persistent), whose suites are hidden from every public page
 //   POST /api/admin/suites {id, finish: true}       close it (hidden if a test is missing or stopped)
 //   POST /api/admin/suites {id, alive: true}        heartbeat: the runner is still playing it (every few minutes)
 //   POST /api/admin/suites {id, lost: {from, to, slot?}}   a session lost through no fault of the model, from its start to the
@@ -16,7 +17,7 @@ import { type Harness, HARNESSES, catalogModel, labelOf } from '@/lib/arena/cata
 import { claimFor } from '@/lib/arena/claims';
 import type { SuiteRow } from '@/lib/arena/db';
 import { addLostTime, closeSuite, createSuite, heartbeat } from '@/lib/arena/service';
-import { SUITES, SUITE_KINDS, type SuiteKind } from '@/lib/arena/suites';
+import { PRIVATE_SUITE_KINDS, SUITES, SUITE_KINDS, type SuiteKind } from '@/lib/arena/suites';
 import { MIN_SUITE_RUNNER, RUNNER_INSTALL, runnerAtLeast } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,7 @@ const str = (v: unknown, max = 64) => (typeof v === 'string' && v.trim() ? v.tri
 const owns = (auth: Auth, suite: SuiteRow) => auth.role === 'operator' || suite.invite_id === auth.invite.id;
 const bad = (error: string) => Response.json({ error }, { status: 400 });
 const noSuite = () => Response.json({ error: 'no such suite' }, { status: 404 });
-const versions = () => Object.fromEntries(SUITE_KINDS.map((k) => [k, SUITES[k].version]));
+const versions = () => Object.fromEntries([...SUITE_KINDS, ...PRIVATE_SUITE_KINDS].map((k) => [k, SUITES[k].version]));
 // A runner older than MIN_SUITE_RUNNER would play on past the three Fast tests without knowing about the Gauntlet.
 const tooOld = (req: Request) =>
   runnerAtLeast(req.headers.get('x-cube-arena-runner'), MIN_SUITE_RUNNER)
@@ -87,7 +88,8 @@ export async function POST(req: Request) {
   }
 
   const kind = body.kind as SuiteKind;
-  if (!SUITE_KINDS.includes(kind)) return bad('kind must be fast or thorough');
+  const operatorOnly = auth.role === 'operator' && PRIVATE_SUITE_KINDS.includes(kind) && !!str(body.model_name);
+  if (!SUITE_KINDS.includes(kind) && !operatorOnly) return bad('kind must be fast or thorough');
   const old = tooOld(req);
   if (old) return old;
   const caller = { board: 'verified' as const, ipHash: null, client: str(req.headers.get('user-agent'), 120) };

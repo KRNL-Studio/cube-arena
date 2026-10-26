@@ -180,6 +180,8 @@ export const slim = (line) => line.replace(/"data":"[A-Za-z0-9+/=]{200,}"/g, (m)
  * stopped playing, or ran past an output or turn limit). Ended any other way
  * (an API error, a crash), the run stays open and `out.retry` says why, so the
  * same test can be picked up again: that ending says nothing about the model.
+ * With `s.persistent` (no giving up), a model that stops leaves the run open
+ * too, and `out.nudge` says so: the caller starts a fresh session on it.
  */
 export async function playSession(s) {
   const out = s.agent === 'api' ? await playApiSession(s) : await playCli(s);
@@ -194,7 +196,11 @@ async function afterSession(s, out) {
     // An API error ends the session even after the model ran over its output limit (a safeguard flag on the reply
     // that followed, say), so the test is picked up again rather than ended.
     const quit = out.quit && !out.breach && !out.apiError;
-    if (out.runId && !out.runOver && !out.breach && !quit) {
+    if (s.persistent && quit && out.runId && !out.runOver) {
+      // No giving up in a persistent suite: the run stays open and a fresh session carries on.
+      out.nudge = out.stopReason ?? 'the model stopped playing before the test was over';
+      console.log(`  stopped with the test still going (${out.nudge}): no giving up here, so a fresh session carries on`);
+    } else if (out.runId && !out.runOver && !out.breach && !quit) {
       out.retry = out.apiError ?? out.stopReason ?? `the session ended unexpectedly (exit ${out.code})`;
       console.log(`  left open (${out.retry}): the same test can pick up where the cube was left`);
     } else if (out.runId && !out.runOver) {

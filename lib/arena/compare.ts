@@ -178,7 +178,7 @@ export async function compare(picks: Pick[]): Promise<Side[]> {
   });
 
   // Level-by-level detail for the best run of each side, in one query.
-  const kinds: SuiteKind[] = ['fast', 'thorough'];
+  const kinds = ['fast', 'thorough'] as const;
   const best = new Map<string, SuiteEntry>();
   for (const s of sides)
     for (const k of kinds) {

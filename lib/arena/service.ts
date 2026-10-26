@@ -16,7 +16,7 @@ import {
 } from './rules';
 import { gradeSuites } from './suite-data';
 import {
-  GAUNTLET, SUITES, SUITE_SCORING, type SuiteDef, type SuiteGrade, type SuiteKind, gauntletToPlay, seedVersionOf, suiteSeed, testName,
+  GAUNTLET, PRIVATE_REASON, SUITES, SUITE_KINDS, SUITE_SCORING, type SuiteDef, type SuiteGrade, type SuiteKind, gauntletToPlay, seedVersionOf, suiteSeed, testName,
 } from './suites';
 
 export const BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://cube.krnl.studio').replace(/\/$/, '');
@@ -41,6 +41,8 @@ export interface Caller {
     toolUse?: ToolUse;
     /** Suite sessions: this session may only play this slot (one fresh agent per test). */
     suiteSlot?: number;
+    /** A persistent suite's session: the give_up tool is left out. */
+    persistent?: boolean;
   };
   /** An invitee's runner: it may only play suites made under its own invite. */
   invite?: { id: string; name: string };
@@ -420,18 +422,20 @@ export async function createSuite(
   } = {},
 ): Promise<SuiteRow> {
   const def = SUITES[kind];
+  // A private suite is hidden from the start, and its runs take that from it.
   const [suite] = await withDb((sql) => sql<SuiteRow[]>`
     insert into cube_arena.suites (kind, version, board, display_name, model_name, model, model_id, effort, agent, client, ip_hash,
-                                   harness, invite_id, credit)
+                                   harness, invite_id, credit, hidden, hidden_reason)
     values (${kind}, ${def.version}, ${caller.board}, ${names.display}, ${names.model}, ${meta.model ?? null}, ${meta.model_id ?? null},
             ${meta.effort ?? null}, ${meta.agent ?? null}, ${caller.client}, ${caller.ipHash},
-            ${meta.harness ?? meta.agent ?? null}, ${meta.invite_id ?? null}, ${meta.credit ?? false})
+            ${meta.harness ?? meta.agent ?? null}, ${meta.invite_id ?? null}, ${meta.credit ?? false},
+            ${!!def.private}, ${def.private ? PRIVATE_REASON : null})
     returning *`);
   return suite;
 }
 
 export async function startSuite(kind: SuiteKind, input: { display_name: string; model_name: string }, caller: Caller): Promise<Reply> {
-  if (!SUITES[kind]) throw new ArenaError('bad_suite', 'suite must be "fast" or "thorough".');
+  if (!SUITE_KINDS.includes(kind)) throw new ArenaError('bad_suite', 'suite must be "fast" or "thorough".');
   noInvite(caller);
   const names = namesFor(input, caller);
   await checkRate(caller);
@@ -634,6 +638,12 @@ export async function giveUp(attemptId: string, caller?: Caller): Promise<Reply>
   return transaction(async (tx) => {
     const { run, a } = await lock(tx, attemptId, caller);
     if (a.status !== 'active') throw new ArenaError('over', `That attempt is already over (${a.status}).`);
+    if (run.suite_id) {
+      const [suite] = await tx<{ kind: SuiteKind }[]>`select kind from cube_arena.suites where id = ${run.suite_id}`;
+      if (SUITES[suite.kind].persistent) {
+        throw new ArenaError('no_giving_up', 'There is no giving up in this suite. Keep playing your best until the test ends: the top level, or out of lives.');
+      }
+    }
     await endAttempt(tx, a, 'gave_up', null);
     await tx`insert into cube_arena.events (attempt_id, kind, move_count) values (${a.id}, 'give_up', ${a.move_count})`;
     await advance(tx, run, a);

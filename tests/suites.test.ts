@@ -4,7 +4,7 @@ import { levelScramble, rng } from '../lib/cube/scramble';
 import { stateToString } from '../lib/cube/engine';
 import { suiteOrder } from '../lib/arena/ranking';
 import {
-  GAUNTLET, type GradedRun, SUITES, gauntletToPlay, gradeSuite, ladderScore, scrambleScore, seedVersionOf, suiteSeed, suiteTests, testName, testWeights,
+  GAUNTLET, type GradedRun, SUITES, SUITE_KINDS, gauntletToPlay, gradeSuite, ladderScore, scrambleScore, seedVersionOf, suiteSeed, suiteTests, testName, testWeights,
 } from '../lib/arena/suites';
 
 const ladder = (size: 2 | 3 | 4, best: number, moves: number[], extra: GradedRun['attempts'] = []): GradedRun => ({
@@ -128,6 +128,18 @@ describe('suites', () => {
     expect(done.tests.map((t) => t.score)).toEqual([100, 100, 100, 50, 100]);
     expect(done.score).toBeCloseTo(80 + 0.1 * 50 + 0.1 * 100, 9);
     expect(gradeSuite(SUITES.thorough, new Map(), true).gauntlet).toBeNull();
+  });
+
+  it('plays Persistent on the very cubes of Fast, privately and with no giving up', () => {
+    for (const i of [0, 1, 2, 3, 4]) {
+      const v = seedVersionOf('persistent', SUITES.persistent.version, i);
+      expect(v).toBe(seedVersionOf('fast', SUITES.fast.version, i));
+      expect(suiteSeed('persistent', v, i, 3, 1)).toBe(suiteSeed('fast', v, i, 3, 1));
+    }
+    expect(SUITES.persistent.slots).toEqual(SUITES.fast.slots);
+    expect(SUITES.persistent.weights).toEqual(SUITES.fast.weights);
+    expect(SUITES.persistent).toMatchObject({ persistent: true, private: true });
+    expect(SUITE_KINDS).not.toContain('persistent');
   });
 
   it('keeps the v2 cubes for the three tests v3 carried over', () => {

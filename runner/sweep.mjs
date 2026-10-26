@@ -39,11 +39,12 @@ const fail = (msg) => {
 };
 const token = process.env.CUBE_OPERATOR_TOKEN;
 if (!token) fail('CUBE_OPERATOR_TOKEN is not set (run with --env-file=.env.local)');
-if (!['fast', 'thorough'].includes(opt.suite)) fail('--suite must be fast or thorough');
+if (!['fast', 'thorough', 'persistent'].includes(opt.suite)) fail('--suite must be fast, thorough or persistent');
 
 const call = operator(opt.url, token);
 const { suites, versions } = await call('/api/admin/suites?limit=500');
-const current = (s) => s.board === 'verified' && !s.hidden && s.version === versions[s.kind];
+// Persistent suites are always hidden (private); any other hidden one doesn't count.
+const current = (s) => s.board === 'verified' && (!s.hidden || s.hidden_reason?.startsWith('private:')) && s.version === versions[s.kind];
 
 // Which models: a list, the top N on Fast, or everyone we know.
 let models = opt.models ? opt.models.split(',').map((m) => m.trim()) : SWEEP_MODELS;
@@ -57,7 +58,7 @@ if (opt.top) {
 }
 
 const listing = codexModels(opt['codex-home']);
-const effortMode = opt.efforts ?? (opt.suite === 'fast' ? 'all' : 'top');
+const effortMode = opt.efforts ?? (opt.suite === 'thorough' ? 'top' : 'all');
 const effortsFor = (model) => {
   const takes = effortsOf(model, listing);
   if (takes.length === 0) return [null];
@@ -88,7 +89,7 @@ for (const model of models) {
 for (const p of plan) console.log(`${p.model.padEnd(18)} ${String(p.label ?? '-').padEnd(30)} ${p.state}`);
 const todo = plan.filter((p) => p.label && (p.state === 'to play' || p.state === 'resume'));
 const lanes = { claude: todo.filter((p) => p.agent === 'claude'), codex: todo.filter((p) => p.agent === 'codex') };
-const hours = { fast: 0.75, thorough: 8 }[opt.suite];
+const hours = { fast: 0.75, thorough: 8, persistent: 1.5 }[opt.suite];
 const longest = Math.max(lanes.claude.length, lanes.codex.length) * hours;
 console.log(`\n${todo.length} ${opt.suite} suite(s): ${lanes.claude.length} on Claude Code, ${lanes.codex.length} on Codex, side by side. Up to ${longest.toFixed(1)} h.`);
 if (!opt.go) {

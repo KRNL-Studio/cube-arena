@@ -53,6 +53,15 @@ describe('After a session', () => {
     expect(usagePosts()[0].body).toMatchObject({ lost: false });
   });
 
+  it('leaves the test open when the model stops in a persistent suite, counting its usage', async () => {
+    fake.out = { ...base, quit: true, usage: { cost_usd: 2 } };
+    const r = await playSession({ ...session, persistent: true });
+    expect(r.nudge).toBe('the model stopped playing before the test was over');
+    expect(r.retry).toBeNull();
+    expect(stops()).toEqual([]);
+    expect(usagePosts()[0].body).toMatchObject({ usage: { cost_usd: 2 }, lost: false });
+  });
+
   it('picks the test up again when a safeguard flags the reply after one over the output limit', async () => {
     fake.out = { ...base, quit: true, stopReason: OUT_OF_OUTPUT, apiError: 'API Error: the reply was flagged by a safeguard', usage: { cost_usd: 4 } };
     const r = await playSession(session);

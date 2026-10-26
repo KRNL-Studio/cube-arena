@@ -167,6 +167,8 @@ export function buildServer(caller: Caller): McpServer {
     (args) => guard(() => submitSolution(args.attempt_id, args.moves, caller)),
   );
 
+  // A persistent suite has no giving up, so its sessions never see the tool.
+  if (!caller.operator?.persistent)
   server.registerTool(
     'give_up',
     {
@@ -227,6 +229,7 @@ export async function callerFrom(req: Request): Promise<Caller | null> {
         modelName: req.headers.get('x-arena-model') ?? undefined,
         toolUse: toolUse && TOOL_USES.has(toolUse) ? toolUse : undefined,
         suiteSlot: Number.isInteger(slot) && slot >= 0 ? slot : undefined,
+        persistent: req.headers.get('x-arena-persistent') === '1',
       },
       invite: auth.role === 'invite' ? { id: auth.invite.id, name: auth.invite.name } : undefined,
     };

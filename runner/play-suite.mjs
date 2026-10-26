@@ -2,7 +2,8 @@
 // test, each allowed to touch only its own test. Shared by suite.mjs (the
 // operator) and cli.mjs (invitees). A lockdown breach hides the whole suite
 // and stops. A test ends when the run does or the model stops playing (that
-// counts as giving up). A session ended any other way (an API error, a usage
+// counts as giving up; in a persistent suite a fresh session carries on, up to
+// MAX_NUDGES times). A session ended any other way (an API error, a usage
 // limit, a crash) leaves the test open and picks it up again after a wait. A
 // test that never starts stops the suite for --resume: a suite with a test
 // missing is closed off the boards. Fast closes after its three tests; with
@@ -20,6 +21,12 @@ const HEARTBEAT_MS = 5 * 60_000;
 const RETRY_MINUTES = [1, 5, 15, 30, 60];
 /** How long to keep retrying before leaving the suite for --resume. */
 const RETRY_HOURS = 12;
+/** Persistent suites: fresh sessions on one test after the model stopped mid-test, before its stop counts as giving up. */
+const MAX_NUDGES = 10;
+/** Persistent suites: told at the start of every session. */
+const NO_GIVING_UP =
+  'This suite has no giving up: there is no give_up tool, and the test goes on until you reach the top level or run out of lives. ' +
+  'Keep at it and do your very best on every cube; do not stop while the test is still going.';
 
 /**
  * p: { url, token, suite, tests, played (Set of slots done), session: { agent, model, effort, codexHome?, api? },
@@ -86,6 +93,9 @@ async function playSlots(p, slots, label, call) {
     const what = describe(t);
     console.log(`\n=== ${label} ${k + 1}/${slots.length}: ${what} ===`);
     let waited = 0;
+    let fails = 0;
+    let nudges = 0;
+    const persistent = suite.kind === 'persistent';
     // When a session is lost through no fault of the model, its time and the wait are left out of the cube's time.
     let lostFrom = null;
     for (let tries = 0; ; tries++) {
@@ -99,11 +109,19 @@ async function playSlots(p, slots, label, call) {
       const prompt =
         `Let's play Cube Arena. First call get_rules. Then call next_test with suite_id "${suite.id}": it ${tries ? 'picks your test back up where the cube was left' : 'starts your test'} ` +
         `(${label === 'test' ? 'test' : `${label} test`} ${k + 1} of ${slots.length}: ${what}, no time limit). Solve each cube from the pictures only, in as few moves as you can. ` +
+        (persistent ? `${NO_GIVING_UP} ${nudges ? 'You stopped last time with the test still going, so carry on from where the cube was left. ' : ''}` : '') +
         'Play until this test ends, then stop and reply with your result in one line. Do not start another test.';
       const r = await playSession({
         ...p.session,
         prompt,
-        headers: { 'x-arena-model': suite.model_name, 'x-arena-tool-use': 'model_only', 'x-arena-name': suite.display_name, 'x-arena-suite-slot': String(i) },
+        headers: {
+          'x-arena-model': suite.model_name,
+          'x-arena-tool-use': 'model_only',
+          'x-arena-name': suite.display_name,
+          'x-arena-suite-slot': String(i),
+          ...(persistent && { 'x-arena-persistent': '1' }),
+        },
+        persistent,
         url: p.url,
         token: p.token,
         logPath: join(p.logDir, `${stamp}-${suite.model_id ?? 'model'}-${p.session.effort ?? 'default'}-${suite.kind}-${i + 1}.jsonl`),
@@ -117,6 +135,17 @@ async function playSlots(p, slots, label, call) {
         console.log(`!!! lockdown broken (${r.breach}); the suite is hidden. Stopping.`);
         return { breach: r.breach, result: null, suite };
       }
+      if (r.nudge) {
+        nudges += 1;
+        if (nudges <= MAX_NUDGES) {
+          console.log(`  fresh session ${nudges} of ${MAX_NUDGES} on this test`);
+          continue;
+        }
+        const reason = `the model kept stopping before the test was over (${MAX_NUDGES} fresh sessions)`;
+        await call('/api/admin/runs', { id: r.runId, stop: true, quit: true, reason }).catch((e) => console.log(`  (could not end the run: ${e.message})`));
+        console.log(`  run over (${reason})`);
+        break;
+      }
       if (!r.retry && r.runId) break;
       if (!r.retry) {
         const why = r.stopReason ?? (r.quit ? 'the model ended without starting it' : `the agent ended, exit ${r.code}`);
@@ -124,7 +153,7 @@ async function playSlots(p, slots, label, call) {
         return { breach: null, result: null, suite, stopped: why };
       }
       // Not the model's doing: the cube waits where it is, and a fresh session picks it up.
-      const wait = RETRY_MINUTES[Math.min(tries, RETRY_MINUTES.length - 1)];
+      const wait = RETRY_MINUTES[Math.min(fails++, RETRY_MINUTES.length - 1)];
       if (waited + wait > RETRY_HOURS * 60) {
         console.log(`!!! still failing after ${RETRY_HOURS} h (${r.retry}). Stopping; carry on with --resume ${suite.id} within 30 minutes.`);
         return { breach: null, result: null, suite, stopped: r.retry };

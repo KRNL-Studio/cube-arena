@@ -5,6 +5,10 @@
 //
 //   node --env-file=.env.local runner/suite.mjs --model gpt-6-luna --effort max --suite fast
 //   node --env-file=.env.local runner/suite.mjs --resume <suite id> --model gpt-6-luna --effort max
+//   node --env-file=.env.local runner/suite.mjs --model gpt-6.1-terra --effort max --suite persistent
+//
+// persistent is private (hidden from every public page): Fast's tests and
+// cubes with no giving up, and a fresh session whenever the model stops early.
 //
 // A lockdown breach hides the whole suite and stops. A suite with a test
 // missing closes off the boards. Needs CUBE_OPERATOR_TOKEN.
@@ -36,7 +40,7 @@ const fail = (msg) => {
 const token = process.env.CUBE_OPERATOR_TOKEN;
 if (!token) fail('CUBE_OPERATOR_TOKEN is not set (run with --env-file=.env.local)');
 if (!opt.model) fail('--model is required: the full model id, e.g. claude-opus-5-5 or gpt-6-luna');
-if (!['fast', 'thorough'].includes(opt.suite)) fail('--suite must be fast or thorough');
+if (!['fast', 'thorough', 'persistent'].includes(opt.suite)) fail('--suite must be fast, thorough or persistent');
 const m = resolveModel(opt.model, opt.effort, opt['codex-home']);
 if (m.error) fail(m.error);
 

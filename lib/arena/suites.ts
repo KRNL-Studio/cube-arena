@@ -10,14 +10,22 @@
 //
 // Fast ends with the Gauntlet: two 4×4 ladders that only a model with 100 on
 // every other test gets to play. A model that doesn't qualify tops out at 80.
+//
+// Persistent is the operator's own: Fast's tests and cubes with no giving up.
+// Its suites are hidden from every public page, so it stays off the boards.
 
 import { createHmac } from 'node:crypto';
 import { type Challenge, GAUNTLET, type Mode, SIZES, type Size, topLevel } from './rules';
 
 export { GAUNTLET };
 
-export type SuiteKind = 'fast' | 'thorough';
+export type SuiteKind = 'fast' | 'thorough' | 'persistent';
+/** The public suites: the boards, the benchmark page, claims and invitees. */
 export const SUITE_KINDS: SuiteKind[] = ['fast', 'thorough'];
+/** Operator-only suites: their suites are created hidden and never reach a public page. */
+export const PRIVATE_SUITE_KINDS: SuiteKind[] = ['persistent'];
+/** Why a private suite (and its runs) is hidden. */
+export const PRIVATE_REASON = 'private: operator-only suite';
 
 export interface SuiteSlot {
   /** Which test this slot belongs to; a test can have several cubes (slots). */
@@ -43,6 +51,12 @@ export interface SuiteDef {
   slots: SuiteSlot[];
   /** Each test's share of the suite score, by test id; tests not listed weigh equally. */
   weights?: Record<string, number>;
+  /** Seed its cubes as this kind does, so it plays the very same cubes. */
+  seedKind?: SuiteKind;
+  /** No giving up: give_up is refused, and a test ends only at the top level or out of lives. */
+  persistent?: boolean;
+  /** Operator only, hidden from every public page. */
+  private?: boolean;
 }
 
 const testId = (size: Size, challenge: Challenge, mode: Mode) => `${size}x${size}-${challenge}-${mode}`;
@@ -60,30 +74,32 @@ const gauntlet = (mode: Mode): SuiteSlot => ({
 /** Fast v3 keeps v2's three tests and their cubes. */
 const fromV2 = (s: SuiteSlot): SuiteSlot => ({ ...s, seedVersion: 'v2' });
 
-export const SUITES: Record<SuiteKind, SuiteDef> = {
-  fast: {
-    kind: 'fast',
-    version: 'v3',
-    name: 'Fast',
-    blurb:
-      'Three ladders: 2×2 and 3×3 interactive, and 3×3 one-shot. A perfect 100 on all three unlocks the 4×4 Gauntlet, two 4×4 ladders of 20 levels. No time limit; each ends at the top level or on the third miss.',
-    slots: [
-      fromV2(slot(2, 'ladder', 'interactive')),
-      fromV2(slot(3, 'ladder', 'interactive')),
-      fromV2(slot(3, 'ladder', 'one_shot')),
-      gauntlet('interactive'),
-      gauntlet('one_shot'),
-    ],
-    // The 2×2 sorts weaker models but every strong one clears it, so it counts for less. The Gauntlet sorts the
-    // models that clear everything else; without it, 80 is the most there is.
-    weights: {
-      '2x2-ladder-interactive': 20,
-      '3x3-ladder-interactive': 30,
-      '3x3-ladder-one_shot': 30,
-      '4x4-gauntlet-interactive': 10,
-      '4x4-gauntlet-one_shot': 10,
-    },
+const FAST: SuiteDef = {
+  kind: 'fast',
+  version: 'v3',
+  name: 'Fast',
+  blurb:
+    'Three ladders: 2×2 and 3×3 interactive, and 3×3 one-shot. A perfect 100 on all three unlocks the 4×4 Gauntlet, two 4×4 ladders of 20 levels. No time limit; each ends at the top level or on the third miss.',
+  slots: [
+    fromV2(slot(2, 'ladder', 'interactive')),
+    fromV2(slot(3, 'ladder', 'interactive')),
+    fromV2(slot(3, 'ladder', 'one_shot')),
+    gauntlet('interactive'),
+    gauntlet('one_shot'),
+  ],
+  // The 2×2 sorts weaker models but every strong one clears it, so it counts for less. The Gauntlet sorts the
+  // models that clear everything else; without it, 80 is the most there is.
+  weights: {
+    '2x2-ladder-interactive': 20,
+    '3x3-ladder-interactive': 30,
+    '3x3-ladder-one_shot': 30,
+    '4x4-gauntlet-interactive': 10,
+    '4x4-gauntlet-one_shot': 10,
   },
+};
+
+export const SUITES: Record<SuiteKind, SuiteDef> = {
+  fast: FAST,
   thorough: {
     kind: 'thorough',
     version: 'v2',
@@ -98,6 +114,15 @@ export const SUITES: Record<SuiteKind, SuiteDef> = {
       slot(s, 'scramble', 'one_shot'),
       slot(s, 'scramble', 'one_shot'),
     ]),
+  },
+  persistent: {
+    ...FAST,
+    kind: 'persistent',
+    name: 'Persistent',
+    blurb: `${FAST.blurb} No giving up: each test goes on until the top level or the third miss.`,
+    seedKind: 'fast',
+    persistent: true,
+    private: true,
   },
 };
 
@@ -152,11 +177,12 @@ export function seedVersionOf(kind: SuiteKind, version: string, slotIndex: numbe
 /**
  * The seed for one cube of a suite: the same for every model, unknowable
  * without the server's secret. `attempt` counts tries at that level, so a
- * retry after a lost life is a new cube, the same new cube for everyone.
+ * retry after a lost life is a new cube, the same new cube for everyone. A
+ * suite with a seedKind plays that kind's cubes.
  */
 export function suiteSeed(kind: SuiteKind, version: string, slotIndex: number, level: number | null, attempt: number): number {
   const secret = process.env.CUBE_SUITE_SECRET || process.env.CUBE_IP_SALT || 'dev';
-  return createHmac('sha256', secret).update(`suite:${kind}:${version}:${slotIndex}:${level ?? 'full'}:${attempt}`).digest().readUInt32BE(0);
+  return createHmac('sha256', secret).update(`suite:${SUITES[kind].seedKind ?? kind}:${version}:${slotIndex}:${level ?? 'full'}:${attempt}`).digest().readUInt32BE(0);
 }
 
 // ---------------------------------------------------------------------------
