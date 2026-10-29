@@ -151,7 +151,8 @@ for (const b of bases.values()) {
     efforts,
     via: { ...(cl && { 'claude-code': cl }), ...(cx && { codex: cx }), ...(viaOr && { openrouter: viaOr }) },
     price: orm ? { input: perMillion(orm.pricing.prompt), output: perMillion(orm.pricing.completion), cached: perMillion(orm.pricing.input_cache_read) } : null,
-    aa: b.aa_url.replace(/\/models\/[^/]+$/, `/models/${b.release_slug ?? b.aa_slug}`),
+    // The base model's own page: the shortest of its variants' links (kimi-k3, not kimi-k3-low).
+    aa: b.variants.map((v) => v.aa_url).sort((x, y) => x.length - y.length)[0],
   });
 }
 
@@ -159,16 +160,8 @@ for (const b of bases.values()) {
 // OpenRouter's route is used once it lists a paid one (its ":free" ones are
 // rate-limited and may train on the cubes); until then they run with --via api
 // on the maker's own endpoint, at the maker's list price.
-const NOT_ON_AA = {
-  'minimax-m3-1-flash': {
-    name: 'MiniMax-M3.1-Flash',
-    maker: 'MiniMax',
-    released: '2026-10-19',
-    openrouter: 'minimax/minimax-m3.1-flash',
-    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-    price: { input: 0.15, output: 0.6, cached: 0.015 },
-  },
-};
+// Each: { name, maker, released, openrouter, efforts, price: { input, output, cached } }.
+const NOT_ON_AA = {};
 for (const [id, extra] of Object.entries(NOT_ON_AA)) {
   if (entries.has(id)) continue;
   const orm = byId.get(extra.openrouter);
