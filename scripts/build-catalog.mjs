@@ -161,19 +161,23 @@ for (const b of bases.values()) {
 // rate-limited and may train on the cubes); until then they run with --via api
 // on the maker's own endpoint, at the maker's list price.
 // Each: { name, maker, released, openrouter, efforts, price: { input, output, cached } }.
-const NOT_ON_AA = {};
+// Claude ids also run in Claude Code, under the name and efforts the runner gives them.
+const NOT_ON_AA = {
+  'claude-fable-5-2': { maker: 'Anthropic', released: '2026-11-09', openrouter: 'anthropic/claude-fable-5.2', price: { input: 8, output: 40, cached: 0.2 } },
+};
 for (const [id, extra] of Object.entries(NOT_ON_AA)) {
   if (entries.has(id)) continue;
   const orm = byId.get(extra.openrouter);
   const viaOr = usable(orm) ? orm.id : null;
+  const cl = id.startsWith('claude-') ? id : null;
   entries.set(id, {
     id,
-    name: extra.name,
+    name: cl ? claudeName(cl) : extra.name,
     maker: extra.maker,
     released: extra.released,
     wanted: true,
-    efforts: viaOr ? orEfforts(orm) : extra.efforts,
-    via: viaOr ? { openrouter: viaOr } : {},
+    efforts: cl ? effortsOf(cl, null) : viaOr ? orEfforts(orm) : extra.efforts,
+    via: { ...(cl && { 'claude-code': cl }), ...(viaOr && { openrouter: viaOr }) },
     price: viaOr ? { input: perMillion(orm.pricing.prompt), output: perMillion(orm.pricing.completion), cached: perMillion(orm.pricing.input_cache_read) } : extra.price,
     aa: null,
   });

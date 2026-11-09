@@ -2,6 +2,30 @@
  "built": "2026-10-29",
  "models": [
   {
+   "id": "claude-fable-5-2",
+   "name": "Claude Fable 5.2",
+   "maker": "Anthropic",
+   "released": "2026-11-09",
+   "wanted": true,
+   "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "via": {
+    "claude-code": "claude-fable-5-2",
+    "openrouter": "anthropic/claude-fable-5.2"
+   },
+   "price": {
+    "input": 8,
+    "output": 40,
+    "cached": 0.2
+   },
+   "aa": null
+  },
+  {
    "id": "gpt-6.1-terra",
    "name": "GPT-6.1 Terra",
    "maker": "OpenAI",
