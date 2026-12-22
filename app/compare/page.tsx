@@ -3,7 +3,7 @@ import CompareView from '@/components/Compare';
 import { averageByLabel } from '@/lib/arena/aggregate';
 import { MAX_PICKS, type Pick, compare, compareOptions, parsePicks } from '@/lib/arena/compare';
 import { suiteEntries, testNames } from '@/lib/arena/index-data';
-import { fullEffort, suiteOrder } from '@/lib/arena/ranking';
+import { suiteOrder } from '@/lib/arena/ranking';
 import { SUITES } from '@/lib/arena/suites';
 
 export const dynamic = 'force-dynamic';
@@ -24,9 +24,8 @@ export async function generateMetadata(props: { searchParams: Promise<{ m?: stri
 /** With nothing picked: the top two models on the Fast index. */
 async function defaultPicks(): Promise<Pick[]> {
   const fast = (await suiteEntries()).filter((e) => e.kind === 'fast' && e.board === 'verified' && e.status === 'finished' && e.version === SUITES.fast.version);
-  const { ranked } = fullEffort(averageByLabel(fast));
-  const best = new Map<string, (typeof ranked)[number]>();
-  for (const e of ranked.sort(suiteOrder)) if (!best.has(e.model)) best.set(e.model, e);
+  const best = new Map<string, (typeof fast)[number]>();
+  for (const e of averageByLabel(fast).sort(suiteOrder)) if (!best.has(e.model)) best.set(e.model, e);
   return [...best.values()].slice(0, 2).map((e) => ({ slug: e.slug, effort: e.effort }));
 }
 

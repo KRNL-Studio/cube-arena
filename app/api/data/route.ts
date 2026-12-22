@@ -22,7 +22,7 @@ import { SITE_URL } from '@/lib/site';
 export const dynamic = 'force-dynamic';
 
 const VIEWS = {
-  index: 'The Index: each model at its best effort, best first (kind=fast or thorough), and the models waiting on a result at their top effort.',
+  index: 'The Index: each model at its best effort, best first (kind=fast or thorough), and which of them have no result at their top effort yet.',
   results: 'Suites newest first, running ones included (model=<slug>, since=<ISO time>, limit up to 100).',
   suite: 'One suite (id=<suite id>): score, every test, cost, tokens, time, its runs and their replays.',
   model: 'One model (id=<slug>): a result per effort, and every suite behind them.',
@@ -114,7 +114,7 @@ async function index(kind: SuiteKind) {
   return {
     kind,
     version,
-    about: 'Each model once, at its best effort. Ranked by score (0-100), then fewest moves, then lowest cost, then least time. A model is ranked only once it has a result at its top effort.',
+    about: 'Each model once, at its best effort. Ranked by score (0-100), then fewest moves, then lowest cost, then least time. The models in waiting are ranked too, but have no result at their top effort yet and may score higher.',
     tests: testNames(kind).map((t) => ({ test: t.test, name: t.name, gauntlet: t.gauntlet })),
     rows: rows.map((e, i) => ({ rank: i + 1, ...row(e) })),
     waiting: waiting.map((w) => ({ ...w, model_url: url(`/models/${w.slug}`) })),

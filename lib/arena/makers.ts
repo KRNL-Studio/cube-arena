@@ -26,7 +26,7 @@ export function makerOf(model: string): Maker {
 
 /** "GPT-6-Luna (max)" → { model: "GPT-6-Luna", effort: "max" }. */
 export function splitLabel(label: string): { model: string; effort: string | null } {
-  const m = label.match(/^(.*?)\s*\((low|medium|high|xhigh|max|ultra|default effort)\)$/i);
+  const m = label.match(/^(.*?)\s*\((low|medium|high|xhigh|max|ultra|persistent|default effort)\)$/i);
   return m ? { model: m[1], effort: m[2].toLowerCase() } : { model: label, effort: null };
 }
 
@@ -37,8 +37,11 @@ export const slugOf = (model: string) =>
     .replace(/\./g, '-')
     .replace(/^-|-$/g, '');
 
-export const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** persistent is Codex's own, past max, on the models that offer it. */
+export const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max', 'persistent'];
 export const effortRank = (e: string | null) => (e === null ? -1 : EFFORT_ORDER.indexOf(e));
+/** The efforts along a chart's axis: low to max, and persistent only when a line has it. */
+export const effortAxis = (series: { points: { x: string }[] }[]) => EFFORT_ORDER.filter((x) => x !== 'persistent' || series.some((s) => s.points.some((p) => p.x === x)));
 
 /**
  * API prices in USD per million tokens, for models whose CLI reports tokens

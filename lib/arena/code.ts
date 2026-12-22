@@ -299,7 +299,7 @@ export interface CodeEntry {
   model: string;
   slug: string;
   effort: string | null;
-  /** The model's top effort (catalog.ts topEffort): the ranking waits for a result at it. */
+  /** The model's top effort (catalog.ts topEffort): the ranking warns until there is a result at it. */
   top_effort: string | null;
   maker: string;
   color: string;

@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { topEffort } from '../lib/arena/catalog';
-import { fullEffort } from '../lib/arena/ranking';
+import { belowTop } from '../lib/arena/ranking';
 
 const e = (model: string, effort: string | null, top_effort: string | null) => ({ model, slug: model.toLowerCase(), effort, top_effort, label: `${model} (${effort})` });
 
-describe('fullEffort', () => {
-  it('ranks a model once it has a result at its top effort, lower efforts included', () => {
+describe('belowTop', () => {
+  it('warns about a model with no result at its top effort', () => {
     const entries = [e('Astra', 'high', 'max'), e('Astra', 'max', 'max'), e('Terra', 'high', 'max'), e('Terra', 'low', 'max')];
-    const { ranked, waiting } = fullEffort(entries);
-    expect(ranked.map((x) => x.label)).toEqual(['Astra (high)', 'Astra (max)']);
-    expect(waiting).toEqual([{ model: 'Terra', slug: 'terra', top: 'max', tested: ['low', 'high'] }]);
+    expect(belowTop(entries)).toEqual([{ model: 'Terra', slug: 'terra', top: 'max', tested: ['low', 'high'] }]);
   });
 
-  it('always counts models with no effort setting or none we know', () => {
-    const { ranked, waiting } = fullEffort([e('Composer', null, null), e('Mystery', 'high', null)]);
-    expect(ranked).toHaveLength(2);
-    expect(waiting).toEqual([]);
+  it('says nothing of models with no effort setting, or none we know', () => {
+    expect(belowTop([e('Composer', null, null), e('Mystery', 'high', null)])).toEqual([]);
+  });
+
+  it('takes persistent as past the top', () => {
+    expect(belowTop([e('Astra', 'persistent', 'max')])).toEqual([]);
   });
 });
 

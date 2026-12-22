@@ -12,7 +12,7 @@ import CopyButton from '@/components/CopyButton';
 import Exportable from '@/components/Exportable';
 import type { LevelTries, ModelOption, Pick, Side, SuiteSide } from '@/lib/arena/compare';
 import { fmtCost, fmtDuration, fmtMs, fmtScore, fmtTokens, heat } from '@/lib/arena/format';
-import { EFFORT_ORDER } from '@/lib/arena/makers';
+import { effortAxis } from '@/lib/arena/makers';
 import { FAST_WEIGHTING, GAUNTLET, GAUNTLET_TAG } from '@/lib/arena/rules';
 
 const MAX = 4;
@@ -614,7 +614,7 @@ function EffortCurve({ sides, title }: { sides: Colored[]; title: string }) {
         <h2>Does more effort help?</h2>
         <p>The Fast Index at every effort each model has been run at, whichever effort is picked above.</p>
       </header>
-      <LineChart series={series} xs={EFFORT_ORDER} empty="No effort results yet." />
+      <LineChart series={series} xs={effortAxis(series)} empty="No effort results yet." />
       <ul className="legend">
         {series.map((s) => (
           <li key={s.key}>

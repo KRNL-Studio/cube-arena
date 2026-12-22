@@ -10,7 +10,6 @@ import { CODE } from '@/lib/arena/code-rules';
 import { OUT_OF_OUTPUT, OUT_OF_OUTPUT_WHY, fmtCost, fmtScore } from '@/lib/arena/format';
 import { type SuiteEntry, testNames } from '@/lib/arena/index-data';
 import { effortRank, makerOf, splitLabel } from '@/lib/arena/makers';
-import { fullEffort } from '@/lib/arena/ranking';
 import { isRunning, runningLabel } from '@/lib/arena/running';
 import { GAUNTLET_TAG } from '@/lib/arena/rules';
 import { SUITES } from '@/lib/arena/suites';
@@ -249,9 +248,8 @@ export function IndexBoard({ entries }: { entries: SuiteEntry[] }) {
 
 /** The coding benchmark: each model's best graded solver. */
 export function CodeCard({ graded }: { graded: CodeEntry[] }) {
-  const ranked = fullEffort(graded).ranked;
   const seen = new Set<string>();
-  const rows = ranked.filter((e) => (seen.has(e.model) ? false : (seen.add(e.model), true))).slice(0, 6);
+  const rows = graded.filter((e) => (seen.has(e.model) ? false : (seen.add(e.model), true))).slice(0, 6);
   const max = Math.max(100, ...rows.map((e) => e.score ?? 0));
   return (
     <article className="card bench-card" aria-labelledby="code-title">

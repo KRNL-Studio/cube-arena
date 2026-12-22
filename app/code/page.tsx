@@ -8,7 +8,7 @@ import { PersonName } from '@/components/People';
 import { type CodeEntry, codeBoard, sweepCode } from '@/lib/arena/code';
 import { CODE } from '@/lib/arena/code-rules';
 import { fmtCost, fmtDuration, fmtMs, fmtScore } from '@/lib/arena/format';
-import { fullEffort } from '@/lib/arena/ranking';
+import { belowTop } from '@/lib/arena/ranking';
 import { RUNNER_INSTALL } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
@@ -26,9 +26,8 @@ function RunBy({ e }: { e: CodeEntry }) {
 export default async function CodeBoardPage() {
   await sweepCode().catch(() => {});
   const board = await codeBoard();
-  // A model counts once it has a solver from its top effort.
-  const { ranked: graded, waiting } = fullEffort(board.graded);
-  const { pending } = board;
+  const { graded, pending } = board;
+  const waiting = belowTop(graded);
   const best = graded[0] ?? null;
   const max = Math.max(125, Math.ceil((Math.max(0, ...graded.map((e) => e.score ?? 0)) * 1.1) / 25) * 25);
   const command = `${RUNNER_INSTALL}\ncube-arena-runner login AB12-CD34\ncube-arena-runner code --model claude-opus-5-5 --effort max`;

@@ -47,7 +47,7 @@ export interface SuiteEntry {
   /** For model pages: the CLI id on Verified ("gpt-6-luna"), else built from the name. */
   slug: string;
   effort: string | null;
-  /** The model's top effort (catalog.ts topEffort): rankings wait for a result at it. */
+  /** The model's top effort (catalog.ts topEffort): rankings warn until there is a result at it. */
   top_effort: string | null;
   maker: string;
   color: string;

@@ -3,7 +3,7 @@
 // there were. Safe to import from client components.
 
 import type { CostParts, SuiteEntry } from './index-data';
-import { type Waiting, fullEffort, suiteOrder } from './ranking';
+import { type Waiting, belowTop, suiteOrder } from './ranking';
 import type { SuiteKind } from './suites';
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -79,10 +79,11 @@ export const resultHref = (e: SuiteEntry) => (e.n > 1 ? `/models/${e.slug}#${e.k
 
 /**
  * What the Index ranks for one suite version: Verified, finished, one result per model and effort
- * (averaged), and a model only once it has a result at its top effort.
+ * (averaged). `waiting` are the models among them not yet run at their top effort.
  */
 export function indexPool(entries: SuiteEntry[], kind: SuiteKind, version: string): { ranked: SuiteEntry[]; waiting: Waiting[] } {
-  return fullEffort(averageByLabel(entries.filter((e) => e.kind === kind && e.version === version && e.status === 'finished' && e.board === 'verified')));
+  const ranked = averageByLabel(entries.filter((e) => e.kind === kind && e.version === version && e.status === 'finished' && e.board === 'verified'));
+  return { ranked, waiting: belowTop(ranked) };
 }
 
 /** Each model once, at its best result, in Index order. */

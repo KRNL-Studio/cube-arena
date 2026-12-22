@@ -21,7 +21,7 @@ const points = (score: number | null) => Math.round((score ?? -1) * 1e6);
 export const suiteOrder = (a: Ranked, b: Ranked) =>
   points(b.score) - points(a.score) || a.moves - b.moves || fewer(a.cost_usd, b.cost_usd) || a.secs - b.secs;
 
-/** A model kept off a ranking until it has a result at its top effort. */
+/** A model with no result at its top effort yet: ranked all the same, with a warning that it may do better. */
 export interface Waiting {
   model: string;
   slug: string;
@@ -31,22 +31,21 @@ export interface Waiting {
 }
 
 /**
- * A ranking takes a model only once it has a result at its top effort, so no
- * model is ranked on a weaker setting than it has; a lower effort may still
- * turn out its best. top_effort is null for a model with no effort setting,
- * or one not in the catalog: those always count.
+ * The models with no result at their top effort yet, for the warning beside a
+ * ranking. top_effort is null for a model with no effort setting, or one not
+ * in the catalog: nothing to warn about.
  */
-export function fullEffort<T extends { model: string; slug: string; effort: string | null; top_effort: string | null }>(entries: T[]): { ranked: T[]; waiting: Waiting[] } {
-  const byModel = new Map<string, T[]>();
+export function belowTop(entries: { model: string; slug: string; effort: string | null; top_effort: string | null }[]): Waiting[] {
+  const byModel = new Map<string, typeof entries>();
   for (const e of entries) byModel.set(e.model, [...(byModel.get(e.model) ?? []), e]);
   const waiting: Waiting[] = [];
   for (const [model, es] of byModel) {
     const top = es.find((e) => e.top_effort)?.top_effort ?? null;
-    if (!top || es.some((e) => e.effort === top)) continue;
+    // An effort past the catalog's top (Codex's persistent) counts as having reached it.
+    if (!top || es.some((e) => effortRank(e.effort) >= effortRank(top))) continue;
     const tested = [...new Set(es.map((e) => e.effort).filter((x): x is string => x !== null))];
     tested.sort((a, b) => effortRank(a) - effortRank(b));
     waiting.push({ model, slug: es[0].slug, top, tested });
   }
-  const out = new Set(waiting.map((w) => w.model));
-  return { ranked: entries.filter((e) => !out.has(e.model)), waiting: waiting.sort((a, b) => a.model.localeCompare(b.model)) };
+  return waiting.sort((a, b) => a.model.localeCompare(b.model));
 }

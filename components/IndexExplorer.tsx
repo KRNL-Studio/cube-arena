@@ -9,7 +9,7 @@ import WaitingNote from '@/components/WaitingNote';
 import { OUT_OF_OUTPUT, OUT_OF_OUTPUT_WHY, fmtCost, fmtDuration, fmtScore, fmtTokens, heat } from '@/lib/arena/format';
 import { type LevelData, bestPerModel, indexPool, resultHref } from '@/lib/arena/aggregate';
 import type { SuiteEntry } from '@/lib/arena/index-data';
-import { EFFORT_ORDER } from '@/lib/arena/makers';
+import { EFFORT_ORDER, effortAxis } from '@/lib/arena/makers';
 import { suiteOrder } from '@/lib/arena/ranking';
 import { runningLabel } from '@/lib/arena/running';
 import { FAST_WEIGHTING, GAUNTLET, GAUNTLET_TAG } from '@/lib/arena/rules';
@@ -79,7 +79,6 @@ export default function IndexExplorer({
   const suite = suites.find((s) => s.kind === kind) as SuiteInfo;
 
   // One result per model and effort, this suite version: the average when it was run more than once.
-  // A model counts once it has a result at its top effort.
   const { ranked: pool, waiting } = useMemo(() => indexPool(entries, kind, suite.version), [entries, kind, suite.version]);
 
   const models = useMemo(() => [...new Set(pool.map((e) => e.model))].sort(), [pool]);
@@ -368,7 +367,7 @@ export default function IndexExplorer({
               top often means the model thought past its output limit and never answered († in Score by test).
             </p>
           </header>
-          <LineChart series={series} xs={EFFORT_ORDER} empty="Effort curves appear once a model has been run at two or more efforts." />
+          <LineChart series={series} xs={effortAxis(series)} empty="Effort curves appear once a model has been run at two or more efforts." />
         </Exportable>
 
         <Exportable id="table" name={`Cube Arena ${suite.name} all results`} className="card ix-card">
