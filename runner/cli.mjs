@@ -25,7 +25,7 @@ import { cursorBin, cursorModels, cursorSignedIn, cursorSlug } from './cursor.mj
 import { GO_BASE, goKey, goModelId, goModels, goOutputLimit } from './opencode.mjs';
 import { playSuite } from './play-suite.mjs';
 
-const VERSION = '0.6.7';
+const VERSION = '0.6.8';
 const DEFAULT_URL = 'https://cube.krnl.studio/mcp';
 const HOME = process.env.CUBE_ARENA_HOME || join(homedir(), '.cube-arena');
 const CONFIG = join(HOME, 'config.json');

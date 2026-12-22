@@ -20,6 +20,8 @@ export interface CatalogModel {
   efforts: string[];
   /** The model's id in each harness that can run it (for Cursor, without the effort: the runner adds it). */
   via: Partial<Record<Harness, string>>;
+  /** The maker's own OpenRouter providers that serve it; absent when only other companies do. */
+  hosts?: string[];
   /** USD per million tokens on OpenRouter (Meta's API price for a model only Muse Code has). */
   price: { input: number | null; output: number | null; cached?: number | null } | null;
   aa: string | null;

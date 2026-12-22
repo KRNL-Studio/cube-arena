@@ -141,6 +141,23 @@ Before Codex plays, the runner reads in its session file which model, effort and
 
 If anything other than the cube tools shows up, the run is stopped and hidden. Transcripts are saved to `runner/out/`.
 
+### Runs on request (`/run` and the `/run/mcp` server)
+
+Anyone can ask for a Verified run, on the site or from any MCP client pointed at `https://cube.krnl.studio/run/mcp`
+(`find_models`, `start_run`, `run_status`, `cancel_run`, `results`). They pick a model and an effort. Everything else is ours: the
+prompt, the tools, the cubes, the judging and the machine that plays, so who asked makes no difference to the score.
+
+- **The operator's runs** (with the operator token as the `Authorization` header) play on their own machine, in the Claude Code or
+  Codex already signed in there: `node --env-file=.env.local scripts/job-worker.mjs --agents claude,codex`.
+- **Anyone else's** play on our server through OpenRouter, on a key they approve on OpenRouter's page (OAuth PKCE) with a spending
+  limit and a 7-day expiry: `scripts/job-worker.mjs --agents api`. We never see a password, a subscription login or an AI company's
+  API key. The approved key is sealed in the database (AES-256-GCM) and wiped when the run ends.
+
+What stops a payer from bending a result (`replyProblem` in `runner/harness-api.mjs`): only the maker's own OpenRouter providers are
+allowed (`hosts` in `data/catalog.json`, refreshed with `scripts/build-catalog.mjs --hosts-only`), and every reply must carry
+OpenRouter's record of who served it and what touched it. A plugin, a rewriting filter, a model panel or the payer's own provider
+account ends the run. So does a budget that runs out, and an unfinished run never reaches the boards.
+
 ### Moderation
 
 ```bash

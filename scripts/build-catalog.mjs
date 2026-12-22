@@ -11,6 +11,7 @@
 // and the Muse Code ids below (checked by hand against Muse Code's model list).
 //
 //   node scripts/build-catalog.mjs --cursor-only   just redo the Cursor and Muse Code ids in the current catalog
+//   node scripts/build-catalog.mjs --hosts-only    just ask OpenRouter again which models their makers serve
 //
 // A model is in the catalog when it can
 // read images and call tools somewhere we can run it. "wanted" marks the ones
@@ -75,6 +76,58 @@ function withCursor(models) {
   return models.sort(order);
 }
 
+/**
+ * Who may serve each maker's models in a run someone else pays for: the maker
+ * itself, or the cloud it runs on (OpenRouter's provider ids). OpenRouter also
+ * routes to hosts that shrink open models, and to private endpoints of the
+ * key's owner, who could put anything behind a model's name.
+ */
+const MAKER_HOSTS = {
+  Anthropic: ['anthropic'],
+  OpenAI: ['openai'],
+  Google: ['google-ai-studio', 'google-vertex'],
+  SpaceXAI: ['xai'],
+  DeepSeek: ['deepseek'],
+  Alibaba: ['alibaba'],
+  'Z.ai': ['z-ai'],
+  Kimi: ['moonshotai'],
+  MiniMax: ['minimax'],
+  StepFun: ['stepfun'],
+  Mistral: ['mistral'],
+  Meta: ['meta'],
+  Tencent: ['tencent'],
+  Xiaomi: ['xiaomi'],
+  'Thinking Machines': ['thinkingmachines'],
+  Cohere: ['cohere'],
+  NVIDIA: ['nvidia'],
+  Amazon: ['amazon-bedrock', 'amazon-nova'],
+};
+
+/** Adds hosts: the maker's own OpenRouter providers that serve a model now, with tools. Left out when there are none. */
+async function withHosts(models) {
+  const queue = models.filter((m) => m.wanted && m.via.openrouter && MAKER_HOSTS[m.maker]);
+  for (const m of models) delete m.hosts;
+  const next = async () => {
+    for (let m = queue.shift(); m; m = queue.shift()) {
+      const r = await fetch(`https://openrouter.ai/api/v1/models/${m.via.openrouter}/endpoints`, { signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) throw new Error(`OpenRouter, ${m.via.openrouter}: ${r.status}`);
+      const tags = (await r.json()).data.endpoints.filter((e) => e.supported_parameters.includes('tools')).map((e) => e.tag.split('/')[0]);
+      const hosts = MAKER_HOSTS[m.maker].filter((h) => tags.includes(h));
+      if (hosts.length) m.hosts = hosts;
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, next));
+  return models;
+}
+
+if (process.argv.includes('--hosts-only')) {
+  const catalog = JSON.parse(readFileSync(CATALOG, 'utf8'));
+  const models = await withHosts(catalog.models);
+  writeFileSync(CATALOG, `${JSON.stringify({ ...catalog, models }, null, 1)}\n`);
+  const routed = models.filter((m) => m.wanted && m.via.openrouter);
+  console.log(`${routed.filter((m) => m.hosts).length} of ${routed.length} current OpenRouter models are served by their makers; not: ${routed.filter((m) => !m.hosts).map((m) => m.name).join(', ')}`);
+  process.exit(0);
+}
 if (process.argv.includes('--cursor-only')) {
   const catalog = JSON.parse(readFileSync(CATALOG, 'utf8'));
   const models = withMuse(withCursor(catalog.models));
@@ -207,7 +260,7 @@ for (const id of SWEEP_MODELS) {
   });
 }
 
-const models = withMuse(withCursor([...entries.values()]));
+const models = await withHosts(withMuse(withCursor([...entries.values()])));
 writeFileSync(
   CATALOG,
   `${JSON.stringify({ built: new Date().toISOString().slice(0, 10), models }, null, 1)}\n`,

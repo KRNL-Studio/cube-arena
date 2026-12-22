@@ -29,7 +29,7 @@ afterEach(() => {
   fake.asked.length = 0;
 });
 
-const play = (kind: string) =>
+const play = (kind: string, more: object = {}) =>
   playSuite({
     url: 'http://arena.test',
     token: 'operator',
@@ -39,6 +39,7 @@ const play = (kind: string) =>
     session: { agent: 'api', effort: 'max' },
     logDir: join(mkdtempSync(join(tmpdir(), 'play-suite-')), 'logs'),
     transcript: null,
+    ...more,
   });
 const stopped = { runId: 'run-1', nudge: 'the model stopped playing before the test was over', usage: {}, minutes: 1, calls: 5, last: null };
 const over = { runId: 'run-1', usage: {}, minutes: 1, calls: 9, last: { best_level: 4, replay_url: null } };
@@ -56,6 +57,13 @@ describe('playSuite', () => {
     expect(r.result).toBe('suite closed');
     expect(fake.sessions).toHaveLength(0);
     expect(fake.bodies.find((b) => b.lost)).toMatchObject({ id: 'suite-1', lost: { slot: 0 } });
+  });
+
+  it('stops at once when waiting cannot help, and says which test was open', async () => {
+    fake.sessions.push({ retry: 'API error 402: insufficient credits', runId: 'run-1', usage: {}, minutes: 1, calls: 5, last: null });
+    const r = await play('fast', { final: /^API error 402/ });
+    expect(r).toMatchObject({ breach: null, result: null, runId: 'run-1', stopped: 'API error 402: insufficient credits' });
+    expect(fake.bodies.some((b) => b.finish)).toBe(false);
   });
 
   it('carries on in a fresh session when the model stops a persistent test early, with no give_up', async () => {

@@ -30,7 +30,7 @@ const NO_GIVING_UP =
 
 /**
  * p: { url, token, suite, tests, played (Set of slots done), session: { agent, model, effort, codexHome?, api? },
- *      logDir, transcript (upload audit digests) }
+ *      logDir, transcript (upload audit digests), final? (what a lost session's reason looks like when waiting won't help) }
  * Returns { breach, result, suite } once the suite is closed (or stopped by a breach).
  */
 export async function playSuite(p) {
@@ -151,6 +151,10 @@ async function playSlots(p, slots, label, call) {
         const why = r.stopReason ?? (r.quit ? 'the model ended without starting it' : `the agent ended, exit ${r.code}`);
         console.log(`!!! ${label} ${k + 1} never started (${why}). Stopping; carry on with --resume ${suite.id} within 30 minutes.`);
         return { breach: null, result: null, suite, stopped: why };
+      }
+      if (p.final?.test(r.retry)) {
+        console.log(`!!! ${r.retry}. Waiting won't help, so the suite stops here.`);
+        return { breach: null, result: null, suite, stopped: r.retry, runId: r.runId };
       }
       // Not the model's doing: the cube waits where it is, and a fresh session picks it up.
       const wait = RETRY_MINUTES[Math.min(fails++, RETRY_MINUTES.length - 1)];

@@ -4672,6 +4672,7 @@ table.wanted td.cmd {
 }
 
 .apply-form input,
+.apply-form select,
 .apply-form textarea {
   font: inherit;
   font-weight: 400;
@@ -4707,6 +4708,29 @@ table.wanted td.cmd {
 .apply-status {
   margin-top: 24px;
   font-weight: 600;
+}
+
+/* Run a model */
+.run-page h2 {
+  margin-top: 40px;
+}
+
+.run-page ul {
+  margin: 12px 0 0;
+  padding-left: 1.2em;
+  max-width: 44em;
+}
+
+.run-page li {
+  margin-top: 6px;
+}
+
+.run-page .kpis {
+  margin-top: 24px;
+}
+
+.run-cost {
+  margin: 0;
 }
 
 /* /community/review: one card per community result. */

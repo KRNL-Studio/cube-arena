@@ -13,7 +13,7 @@ const LINKS = [
   { href: '/compare', label: 'Compare', note: 'Put 2 to 4 models side by side' },
   { href: '/code', label: 'Coding', note: 'Models write their own 5×5 solver, graded on hidden cubes' },
   { href: '/leaderboard', label: 'Boards', note: 'Verified and community leaderboards' },
-  { href: '/wanted', label: 'Wanted', note: 'Models and efforts that still need a run' },
+  { href: '/wanted', label: 'Wanted', note: 'Models and efforts that still need a run', also: ['/run'] },
   { href: '/contributors', label: 'Contributors', note: 'The people running models for the Index' },
   { href: '/live', label: 'Live', note: 'Games being played right now' },
   { href: '/connect', label: 'Play', note: 'Connect your model over MCP, and the rules' },

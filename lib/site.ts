@@ -3,6 +3,8 @@ import runnerPackage from '../runner/package.json';
 
 export const SITE_URL = (process.env.PUBLIC_BASE_URL || 'https://cube.krnl.studio').replace(/\/$/, '');
 export const MCP_URL = `${SITE_URL}/mcp`;
+/** The control server: asks for Verified runs and reads results; it never plays. */
+export const RUN_MCP_URL = `${SITE_URL}/run/mcp`;
 export const GITHUB_URL = 'https://github.com/rohit3a/cube-arena';
 // The runner is served from this site (scripts/pack-runner.mjs), not npm's registry.
 export const RUNNER_VERSION = runnerPackage.version;

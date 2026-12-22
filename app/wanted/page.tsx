@@ -47,7 +47,7 @@ export default async function Wanted() {
       <p>
         There are too many models and effort levels for us to run alone. With an invite code, you can run any of these with your own API keys
         or subscriptions. Your results go on the Verified board, run by the same locked-down runner we use. No code yet?{' '}
-        <Link href="/apply">Apply for one</Link>.
+        <Link href="/apply">Apply for one</Link>, or <Link href="/run">have us run a model</Link> on your OpenRouter credit.
       </p>
 
       <div className="kpis">

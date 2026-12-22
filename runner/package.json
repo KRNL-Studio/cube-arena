@@ -1,6 +1,6 @@
 {
   "name": "cube-arena-runner",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "Run Cube Arena Index suites with any model, locked down to the cube tools, and the 5x5 coding benchmark, and post them to the Verified board with an invite code.",
   "keywords": ["benchmark", "llm", "mcp", "rubiks-cube", "vision"],
   "homepage": "https://cube.krnl.studio/wanted",

@@ -13,7 +13,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SYSTEM } from '../runner/agent.mjs';
-import { playApiSession, sameModel } from '../runner/harness-api.mjs';
+import { playApiSession, replyProblem, sameModel } from '../runner/harness-api.mjs';
 
 // A real 16×16 PNG with noisy pixels, so its base64 is long enough to be slimmed from the log.
 function png(): string {
@@ -400,5 +400,28 @@ describe('Model check', () => {
     expect(sameModel('openai/gpt-6-astra', '', 'openrouter')).toBe(false);
     expect(sameModel('openai/gpt-6-astra', undefined, 'openrouter')).toBe(false);
     expect(sameModel('gemini-4-pro', 'gemini-4-pro-preview', 'openai-compatible')).toBe(false);
+  });
+});
+
+describe("a reply on someone else's key", () => {
+  const meta = (over: object = {}, provider = 'Anthropic') => ({
+    openrouter_metadata: { strategy: 'direct', is_byok: false, endpoints: { available: [{ provider: 'Azure', selected: false }, { provider, selected: true }] }, ...over },
+  });
+  it('counts when the maker answered and nothing touched it', () => {
+    expect(replyProblem(meta(), ['anthropic'])).toBeNull();
+    expect(replyProblem(meta({}, 'Google'), ['google-ai-studio', 'google-vertex'])).toBeNull();
+    expect(replyProblem(meta({}, 'Z.AI'), ['z-ai'])).toBeNull();
+    expect(replyProblem(meta({ pipeline: [{ type: 'guardrail', name: 'moderation', data: { flagged: false } }] }), ['anthropic'])).toBeNull();
+  });
+  it.each([
+    ['no record', {}],
+    ['another host', meta({}, 'Cheap Host')],
+    ['the owner\'s own provider account', meta({ is_byok: true })],
+    ['a panel of models', meta({ strategy: 'fusion' })],
+    ['a web search', meta({ pipeline: [{ type: 'plugin', name: 'web-search', data: { results: 5 } }] })],
+    ['a filter that rewrote the request', meta({ pipeline: [{ type: 'guardrail', name: 'content-filter', data: { flagged: true, action: 'redacted' } }] })],
+    ['a rule checker', { ...meta(), alignment: { calls: [] } }],
+  ])('is refused with %s', (_what, data) => {
+    expect(replyProblem(data, ['anthropic'])).toEqual(expect.any(String));
   });
 });

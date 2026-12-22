@@ -80,6 +80,32 @@ export async function outputLimit(base, model, headers) {
   }
 }
 
+// Account settings on OpenRouter that change what a model is sent or what it answers. Off for every request; the key's
+// owner can force them on anyway, which replyProblem catches.
+const NO_PLUGINS = ['web', 'fusion', 'response-healing', 'context-compression', 'armor'].map((id) => ({ id, enabled: false }));
+
+/**
+ * What is wrong with a reply on someone else's OpenRouter key, or null when the model's own maker answered exactly what
+ * we asked. OpenRouter says so itself (X-OpenRouter-Metadata): who served it, how it was routed, and every plugin or
+ * filter that touched the request or the reply.
+ * @param {any} data the reply
+ * @param {string[]} hosts the OpenRouter providers the maker runs
+ */
+export function replyProblem(data, hosts) {
+  const meta = data.openrouter_metadata;
+  if (!meta) return 'a reply without the record of how it was made';
+  if (!['direct', 'alias'].includes(meta.strategy)) return `a reply routed as "${meta.strategy}" instead of straight to the model`;
+  // Providers go by the name people write: "Google AI Studio" is google-ai-studio, and "Google" google-vertex.
+  const flat = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const by = meta.endpoints?.available?.find((e) => e.selected)?.provider ?? data.provider;
+  if (!hosts.some((h) => flat(h) === flat(by) || (h === 'google-vertex' && flat(by) === 'google'))) return `${by ?? 'an unnamed company'} answered, not ${hosts.join(' or ')}`;
+  if (meta.is_byok || data.usage?.is_byok) return "a reply on the key owner's own provider account";
+  const touched = (meta.pipeline ?? []).find((x) => !(x.type === 'guardrail' && x.data?.flagged === false));
+  if (touched) return `"${touched.name}" changed the request or the reply: turn it off in the OpenRouter account that pays`;
+  if (data.alignment || data.safeguard_results) return 'a rule-checking plugin is on in the OpenRouter account that pays: turn it off';
+  return null;
+}
+
 class ApiError extends Error {
   /** @param {number} status 0 for a network error @param {string} message */
   constructor(status, message) {
@@ -174,7 +200,9 @@ function forgetOldPictures(messages) {
  * Plays one session over the API.
  * @param {{ model: string, effort?: string | null, prompt: string, headers: Record<string, string>,
  *   url: string, token: string, logPath: string,
- *   api: { baseUrl: string, apiKey: string, headers?: Record<string, string>, provider?: 'openrouter' | 'opencode' | 'openai-compatible', maxOutput?: number } }} s
+ *   api: { baseUrl: string, apiKey: string, headers?: Record<string, string>, provider?: 'openrouter' | 'opencode' | 'openai-compatible', maxOutput?: number, hosts?: string[] } }} s
+ *   `api.hosts`: the key is someone else's, so only these OpenRouter providers may serve the model, and every reply is
+ *   checked (replyProblem).
  *   `api.maxOutput`: the most the model can write in one reply; looked up from the endpoint when not given.
  * @returns {Promise<{ runId: string | null, runOver: boolean, last: any, calls: number, breach: string | null,
  *   stopReason: string | null, apiError: string | null, quit: boolean, final: string | null, usage: Record<string, number>, code: number | null,
@@ -227,7 +255,7 @@ export async function playApiSession(s) {
   }
 
   const apiHeaders = { ...s.api.headers, Authorization: `Bearer ${s.api.apiKey}`, 'Content-Type': 'application/json', 'Accept-Encoding': 'identity' };
-  if (openrouter) Object.assign(apiHeaders, { 'HTTP-Referer': 'https://cube.krnl.studio', 'X-Title': 'Cube Arena' });
+  if (openrouter) Object.assign(apiHeaders, { 'HTTP-Referer': 'https://cube.krnl.studio', 'X-Title': 'Cube Arena', ...(s.api.hosts && { 'X-OpenRouter-Metadata': 'enabled' }) });
   // OpenCode Go routes and caches by conversation: one session id for each.
   if (provider === 'opencode') apiHeaders['x-opencode-session'] = randomUUID();
 
@@ -310,7 +338,7 @@ export async function playApiSession(s) {
     else console.log(`  (no output limit known for ${s.model}: the provider's default applies, and a reply it cuts short is retried)`);
     write('limits', { max_output: maxOutput });
     // Only providers that honour every parameter (the effort above), so none can quietly drop it.
-    if (openrouter) Object.assign(extra, { usage: { include: true }, provider: { require_parameters: true } });
+    if (openrouter) Object.assign(extra, { usage: { include: true }, provider: { require_parameters: true, ...(s.api.hosts && { only: s.api.hosts, sort: 'price' }) }, ...(s.api.hosts && { plugins: NO_PLUGINS }) });
 
     // Claude Code and Codex show the model the server's instructions too.
     const instructions = client.getInstructions();
@@ -336,6 +364,14 @@ export async function playApiSession(s) {
         out.breach = `asked for ${s.model}, ${data.model || 'an unnamed model'} answered`;
         note('error', `lockdown broken: ${out.breach}`);
         stop(`lockdown broken: ${out.breach}`);
+        break;
+      }
+
+      const wrong = s.api.hosts ? replyProblem(data, s.api.hosts) : null;
+      if (wrong) {
+        out.breach = wrong;
+        note('error', `lockdown broken: ${wrong}`);
+        stop(`lockdown broken: ${wrong}`);
         break;
       }
 
@@ -426,6 +462,8 @@ export async function playApiSession(s) {
   } catch (e) {
     if (e instanceof ApiError) {
       stop(`API error ${e.status || 'network'}: ${e.message}`);
+      // One that passes with time: the test is tried again, even if it had not started yet.
+      if (e.status === 0 || e.status === 429 || e.status >= 500) out.apiError = out.stopReason;
       note('error', out.stopReason ?? e.message);
       out.code = 1;
     } else {

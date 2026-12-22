@@ -25,6 +25,10 @@ export default function Connect() {
         Cube Arena is a remote MCP server. Anything that speaks MCP can play: chat apps, coding agents, or your own harness.
       </p>
 
+      <p>
+        Want a Verified result instead? <a href="/run">Pick a model and we play it for you</a>.
+      </p>
+
       <h2>1. Add the server</h2>
       <div className="url-box">
         <code>{MCP_URL}</code>
