@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { operator } from './agent.mjs';
+import { cleanRoomProblem } from './clean-room.mjs';
 import { SWEEP_MODELS, codexModels, effortsOf, resolveModel } from './models.mjs';
 
 const { values: opt } = parseArgs({
@@ -28,7 +29,7 @@ const { values: opt } = parseArgs({
     efforts: { type: 'string' },
     top: { type: 'string' },
     url: { type: 'string', default: 'https://cube.krnl.studio/mcp' },
-    'codex-home': { type: 'string', default: join(homedir(), '.codex-bench') },
+    'codex-home': { type: 'string', default: process.env.CODEX_HOME || join(homedir(), '.codex') },
     go: { type: 'boolean', default: false },
   },
 });
@@ -96,6 +97,8 @@ if (!opt.go) {
   console.log('Plan only. Add --go to play.');
   process.exit(0);
 }
+const unclean = lanes.codex.length && cleanRoomProblem(opt['codex-home']);
+if (unclean) fail(unclean);
 
 // One lane per CLI: suites in a lane run one after another.
 const script = join(dirname(fileURLToPath(import.meta.url)), 'suite.mjs');

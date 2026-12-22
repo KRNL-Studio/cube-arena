@@ -54,7 +54,7 @@ the model leaves running in the background is ended when its session ends.
 | `--via` | Models | Needs |
 | --- | --- | --- |
 | `claude-code` | Claude | [Claude Code](https://claude.com/claude-code), signed in |
-| `codex` | GPT | [Codex](https://github.com/openai/codex), signed in once with `CODEX_HOME=~/.cube-arena/codex codex login` |
+| `codex` | GPT | [Codex](https://github.com/openai/codex), on the sign-in it already has if you have no `AGENTS.md` in `~/.codex` or on Linux with bubblewrap; else signed in once with `CODEX_HOME=~/.cube-arena/codex codex login` |
 | `cursor` | what your Cursor plan has: Claude, GPT, Gemini, Grok, Kimi, Composer… | [Cursor's CLI](https://cursor.com/cli), signed in with `cursor-agent login` (macOS or Linux) |
 | `muse` | Meta's Muse models | [Muse Code](https://dev.meta.ai), signed in with `muse login` |
 | `openrouter` | almost everything | `OPENROUTER_API_KEY` |
@@ -79,7 +79,7 @@ XAI_API_KEY=… cube-arena-runner play --model grok-4-7 --effort high \
 - **Claude Code and Codex:**
   - run in an empty folder;
   - the cube server is their only tool;
-  - your settings, CLAUDE.md, AGENTS.md, plugins, hooks, skills and memories are not loaded (Codex gets a home of its own).
+  - your settings, CLAUDE.md, AGENTS.md, plugins, hooks, skills and memories are not loaded (Codex plays where your files are hidden, or from a home of its own; the runner checks what it was given before the first cube).
 - **Cursor:** its own tools can't be switched off, so the session's permissions block them all (shell, file reads and writes, web,
   other MCP servers) and allow only the cube server. A blocked attempt is noted in the log; one that gets through stops the session
   and hides the suite. Cursor's searches by file name can't be blocked, but with reading blocked they show names only, so one

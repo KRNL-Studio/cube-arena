@@ -133,7 +133,12 @@ node --env-file=.env.local runner/run.mjs --model claude-opus-5-5 --effort high 
 The sweep plays Claude and Codex models side by side, one suite at a time each, skips suites already finished and resumes half-played
 ones. Claude models only get the efforts they support (Opus 4.5: low to high; Sonnet 4.5 and Haiku 4.5: none).
 
-Codex runs use their own `CODEX_HOME` (`~/.codex-bench`, signed in once with `CODEX_HOME=~/.codex-bench codex login --device-auth`).
+Runs use the sign-in Claude Code and Codex already have on the machine; there is nothing to sign in to. Your own instructions stay out:
+Claude Code's flags leave `CLAUDE.md`, settings, plugins and Chrome out, and Codex plays in a private view of the disk where your
+`AGENTS.md` and skills are empty (Linux, `sudo apt install bubblewrap`; elsewhere, pass `--codex-home` a home without an `AGENTS.md`).
+Before Codex plays, the runner reads in its session file which model, effort and instructions it really got.
+`runner/run.mjs --probe` checks all this without playing.
+
 If anything other than the cube tools shows up, the run is stopped and hidden. Transcripts are saved to `runner/out/`.
 
 ### Moderation

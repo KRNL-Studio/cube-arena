@@ -8,9 +8,11 @@
 // hides the run. Claude sessions also check that the model that answered is
 // the one asked for (the CLI quietly serves some retired ids with another).
 //
-// Codex runs use their own CODEX_HOME (default ~/.codex-bench, signed in once
-// with `CODEX_HOME=~/.codex-bench codex login --device-auth`), so no
-// AGENTS.md, config, skills or memories from this machine reach the model.
+// Claude Code and Codex play on the sign-in they already have. Claude Code's
+// flags keep CLAUDE.md, settings, plugins and the Chrome tools out; Codex's
+// leave its home's AGENTS.md and skills in, so its sessions run where those
+// are empty (clean-room.mjs), and the runner reads in the session file which
+// model, effort and instructions Codex really used before play starts.
 //
 // Cursor can't take its own tools away, so its sessions get permissions that
 // block them (shell, files, web, other servers) and allow only the cube
@@ -33,7 +35,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { tieToRunner, treeKiller } from './children.mjs';
-import { takeCodexSession } from './codex-session.mjs';
+import { inCleanRoom } from './clean-room.mjs';
+import { contextProblem, readCodexContext, takeCodexSession } from './codex-session.mjs';
 import { commandFor } from './command.mjs';
 import { sameCursorModel } from './cursor.mjs';
 import { playApiSession } from './harness-api.mjs';
@@ -75,10 +78,11 @@ function claudeCommand(s, work) {
   // --tools '' leaves no built-in tools; --setting-sources local reads settings
   // only from the (empty) working directory, so no CLAUDE.md, plugins or hooks
   // from this machine reach the model. (--safe-mode would also drop the cube server.)
+  // --no-chrome: a browser connected to Claude Code would add its tools.
   const args = ['-p', s.prompt, '--model', s.model, '--system-prompt', SYSTEM, '--tools', ''];
   if (s.effort) args.push('--effort', s.effort);
   args.push('--strict-mcp-config', '--mcp-config', config, '--allowedTools', 'mcp__cube-arena');
-  args.push('--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--setting-sources', 'local');
+  args.push('--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--setting-sources', 'local', '--no-chrome');
   // Claude Code caps one reply below some models' own maximum (64k for Opus 5.5,
   // which can write 128k). Asking for more than any model allows gets each model
   // its own maximum: Claude Code lowers the value to the model's limit.
@@ -164,6 +168,8 @@ const CURSOR_NAMES_ONLY = new Set(['globToolCall', 'lsToolCall']);
 export const SYNTHETIC = '<synthetic>';
 /** More than any Claude model's output limit, so each gets its own. */
 export const MAX_OUTPUT_TOKENS = 1_000_000;
+/** How long Codex may go on once the test is over: enough for a last word. */
+const AFTER_TEST_MS = 5 * 60_000;
 /** Claude Code's notice that one reply ran past the model's output token maximum. */
 export const OUTPUT_CAP = /exceeded the \d+ output token maximum/i;
 
@@ -217,7 +223,7 @@ async function afterSession(s, out) {
       console.log('  hidden from the boards');
     }
     if (out.runId && s.transcript) {
-      const digest = { model: s.model, effort: s.effort ?? null, agent: s.agent, minutes: out.minutes, stop: out.stopReason, breach: out.breach, usage: out.usage, events: out.events };
+      const digest = { model: s.model, effort: s.effort ?? null, agent: s.agent, minutes: out.minutes, stop: out.stopReason, breach: out.breach, context: out.context, usage: out.usage, events: out.events };
       let gz = gzipSync(JSON.stringify(digest));
       // Keep under the server's limit: drop the longest thoughts first.
       if (gz.length > 500_000) gz = gzipSync(JSON.stringify({ ...digest, events: digest.events.map((e) => (e.kind === 'think' ? { ...e, text: e.text.slice(0, 200) } : e)) }));
@@ -237,7 +243,8 @@ function playCli(s) {
   const log = createWriteStream(s.logPath);
   const started = Date.now();
   const secs = () => `${Math.round((Date.now() - started) / 1000)}s`;
-  const run = commandFor(cmd, args);
+  const plain = commandFor(cmd, args);
+  const run = s.agent === 'codex' ? inCleanRoom(plain, s.codexHome, work) : plain;
   // Cursor leaves a worker running after it exits: its own process group lets
   // the runner stop the lot.
   const group = cursor && process.platform !== 'win32';
@@ -289,6 +296,32 @@ function playCli(s) {
     stop(`lockdown broken: ${what}`);
   }
 
+  // Codex's first tool call (the rules, before any cube): by now its session file has all the model was given.
+  let checking = null;
+  function checkContext(tries = 20) {
+    const seen = readCodexContext(s.codexHome, codexThread);
+    if (!seen && tries > 0) {
+      checking = setTimeout(() => checkContext(tries - 1), 500);
+      return;
+    }
+    checking = null;
+    if (!seen) return lockdown("Codex's session file doesn't show what the model was given");
+    out.context = seen;
+    const wrong = contextProblem(seen, s);
+    if (wrong) return lockdown(wrong);
+    console.log(`  checked: ${seen.model}${seen.effort ? ` at ${seen.effort}` : ''}, Codex ${seen.version}, none of this machine's instructions${seen.skills.length ? ` (skill names listed: ${seen.skills.join(', ')})` : ''}`);
+  }
+
+  // Codex may play on with the test over (persistent effort is told to use up its time). Nothing it does then counts.
+  let over = null;
+  function whenOver() {
+    if (s.agent !== 'codex') return;
+    if (!out.runOver) {
+      clearTimeout(over);
+      over = null;
+    } else over ??= setTimeout(() => stop('the test is over'), AFTER_TEST_MS);
+  }
+
   function seeReply(text, tool) {
     note('result', text.slice(0, 300), tool);
     const first = text.split('\n')[0];
@@ -298,6 +331,7 @@ function playCli(s) {
       if (data.run_id) out.runId = data.run_id;
       if (data.run_status === 'finished') out.runOver = true;
       if (data.run_status === 'active') out.runOver = false;
+      whenOver();
       out.last = data;
     } catch {
       // not a game reply
@@ -362,7 +396,10 @@ function playCli(s) {
       if (!CODEX_OK.has(item.type)) return lockdown(`a ${item.type} item`);
       if (item.type === 'mcp_tool_call' && item.server !== 'cube-arena') return lockdown(`called ${item.server}.${item.tool}`);
     }
-    if (ev.type === 'item.started' && item.type === 'mcp_tool_call') seeCall(item.tool, item.arguments);
+    if (ev.type === 'item.started' && item.type === 'mcp_tool_call') {
+      if (!out.calls) checkContext();
+      seeCall(item.tool, item.arguments);
+    }
     if (ev.type === 'item.completed') {
       if (item.type === 'mcp_tool_call') {
         if (item.error) console.log(`      → error: ${JSON.stringify(item.error).slice(0, 140)}`);
@@ -556,6 +593,11 @@ function playCli(s) {
   return new Promise((resolve) => {
     child.on('close', (code) => {
       log.end();
+      clearTimeout(over);
+      if (checking) {
+        clearTimeout(checking);
+        checkContext(0);
+      }
       out.code = code;
       if (muse) afterMuse(code);
       rmSync(work, { recursive: true, force: true, maxRetries: 5 });

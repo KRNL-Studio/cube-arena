@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { operator } from './agent.mjs';
+import { cleanRoomProblem } from './clean-room.mjs';
 import { playSuite } from './play-suite.mjs';
 import { resolveModel } from './models.mjs';
 
@@ -29,7 +30,7 @@ const { values: opt } = parseArgs({
     resume: { type: 'string' },
     url: { type: 'string', default: 'https://cube.krnl.studio/mcp' },
     name: { type: 'string', default: 'Cube Arena' },
-    'codex-home': { type: 'string', default: join(homedir(), '.codex-bench') },
+    'codex-home': { type: 'string', default: process.env.CODEX_HOME || join(homedir(), '.codex') },
   },
 });
 
@@ -43,6 +44,8 @@ if (!opt.model) fail('--model is required: the full model id, e.g. claude-opus-5
 if (!['fast', 'thorough', 'persistent'].includes(opt.suite)) fail('--suite must be fast, thorough or persistent');
 const m = resolveModel(opt.model, opt.effort, opt['codex-home']);
 if (m.error) fail(m.error);
+const unclean = m.agent === 'codex' && cleanRoomProblem(opt['codex-home']);
+if (unclean) fail(unclean);
 
 // The tests come from the server: lib/arena/suites.ts.
 const call = operator(opt.url, token);

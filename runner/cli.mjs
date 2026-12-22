@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { operator } from './agent.mjs';
+import { cleanRoomProblem } from './clean-room.mjs';
 import { claimMachine, claudeSandboxProblem, playCoding, setUpWorkspace, waitForGrade } from './code.mjs';
 import { playCoding2 } from './code2.mjs';
 import { commandFor } from './command.mjs';
@@ -24,7 +25,7 @@ import { cursorBin, cursorModels, cursorSignedIn, cursorSlug } from './cursor.mj
 import { GO_BASE, goKey, goModelId, goModels, goOutputLimit } from './opencode.mjs';
 import { playSuite } from './play-suite.mjs';
 
-const VERSION = '0.6.6';
+const VERSION = '0.6.7';
 const DEFAULT_URL = 'https://cube.krnl.studio/mcp';
 const HOME = process.env.CUBE_ARENA_HOME || join(homedir(), '.cube-arena');
 const CONFIG = join(HOME, 'config.json');
@@ -269,8 +270,14 @@ async function modelAndEffort() {
   return { model, effort };
 }
 
-/** A Codex home of its own, so your config, AGENTS.md, skills and memories don't reach the model. */
-function codexHomeFor() {
+/**
+ * A Codex home of its own, so your config, AGENTS.md, skills and memories don't
+ * reach the model. The cube tests use the sign-in Codex already has instead
+ * (`yoursToo`) when your own files can be hidden from the model (clean-room.mjs).
+ */
+function codexHomeFor(yoursToo = false) {
+  const yours = process.env.CODEX_HOME || join(homedir(), '.codex');
+  if (yoursToo && !opt['codex-home'] && existsSync(join(yours, 'auth.json')) && !cleanRoomProblem(yours)) return yours;
   const codexHome = opt['codex-home'] ?? join(HOME, 'codex');
   mkdirSync(codexHome, { recursive: true });
   if (!existsSync(join(codexHome, 'auth.json'))) {
@@ -298,7 +305,7 @@ async function play() {
   } else if (via === 'codex') {
     if (!model.via.codex) fail(`${model.name} doesn't run in Codex.`);
     if (!has('codex')) fail('Codex is not installed: npm i -g @openai/codex');
-    session = { agent: 'codex', model: model.via.codex, effort, codexHome: codexHomeFor() };
+    session = { agent: 'codex', model: model.via.codex, effort, codexHome: codexHomeFor(true) };
   } else if (via === 'cursor') {
     session = cursorSession(model, effort);
   } else if (via === 'muse') {

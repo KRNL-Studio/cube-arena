@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { agentFor, boardLabel, claudeName, codexName, effortsOf, resolveModel } from '../runner/models.mjs';
 import { catalogModel, listCost } from '../lib/arena/catalog';
@@ -38,6 +41,17 @@ describe('Verified board names', () => {
     expect(effortsOf('claude-sonnet-4-5', null)).toEqual([]);
     expect(effortsOf('gpt-6-luna', [{ slug: 'gpt-6-luna', supported_reasoning_levels: ['low', 'max', 'ultra'].map((effort) => ({ effort })) }])).toEqual(['low', 'max']);
     expect(resolveModel('claude-opus-4-6', 'xhigh', '/nowhere').error).toMatch(/takes --effort/);
+  });
+
+  it('takes persistent only by name, on a model that lists it', () => {
+    const home = mkdtempSync(join(tmpdir(), 'codex-home-'));
+    const model = (slug: string, ...efforts: string[]) => ({ slug, display_name: slug, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
+    writeFileSync(join(home, 'models_cache.json'), JSON.stringify({ models: [model('gpt-6.3-astra', 'low', 'max', 'ultra', 'persistent'), model('gpt-6.2-sol', 'low', 'max')] }));
+    expect(resolveModel('gpt-6.3-astra', 'persistent', home).label).toBe('gpt-6.3-astra (persistent)');
+    expect(resolveModel('gpt-6.2-sol', 'persistent', home).error).toMatch(/takes --effort low, max/);
+    expect(resolveModel('claude-opus-5-6', 'persistent', home).error).toMatch(/takes --effort/);
+    expect(effortsOf('gpt-6.3-astra', [model('gpt-6.3-astra', 'low', 'max', 'ultra', 'persistent')])).toEqual(['low', 'max']);
+    rmSync(home, { recursive: true });
   });
 
   it('puts the effort in the name', () => {

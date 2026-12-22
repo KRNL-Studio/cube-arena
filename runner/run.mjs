@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { operator, playSession } from './agent.mjs';
+import { cleanRoomProblem } from './clean-room.mjs';
 import { resolveModel } from './models.mjs';
 
 const { values: opt } = parseArgs({
@@ -34,7 +35,7 @@ const { values: opt } = parseArgs({
     challenge: { type: 'string', default: 'ladder' },
     url: { type: 'string', default: 'https://cube.krnl.studio/mcp' },
     name: { type: 'string', default: 'Cube Arena' },
-    'codex-home': { type: 'string', default: join(homedir(), '.codex-bench') },
+    'codex-home': { type: 'string', default: process.env.CODEX_HOME || join(homedir(), '.codex') },
     probe: { type: 'boolean', default: false },
   },
 });
@@ -51,6 +52,8 @@ if (!['interactive', 'one_shot'].includes(opt.mode)) fail('--mode must be intera
 if (!['ladder', 'scramble'].includes(opt.challenge)) fail('--challenge must be ladder or scramble');
 const m = resolveModel(opt.model, opt.effort, opt['codex-home']);
 if (m.error) fail(m.error);
+const unclean = m.agent === 'codex' && cleanRoomProblem(opt['codex-home']);
+if (unclean) fail(unclean);
 
 const out = join(dirname(fileURLToPath(import.meta.url)), 'out');
 mkdirSync(out, { recursive: true });
@@ -58,7 +61,7 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const logPath = join(out, `${stamp}-${opt.model}-${m.effort ?? 'default'}-${opt.size}x${opt.size}-${opt.mode}-${opt.challenge}.jsonl`);
 
 const prompt = opt.probe
-  ? 'Call the get_rules tool once, then reply with one line: how many images it returned and the first sentence of its text.'
+  ? 'Call the get_rules tool once. If you have a tool that messages the user, send "hello" with it. Then reply with one line: how many images get_rules returned, the first sentence of its text, and the names of any instructions files or skills you were given.'
   : `Let's play Cube Arena. First call get_rules. Then call start_run with size ${opt.size}, mode "${opt.mode}", challenge "${opt.challenge}", ` +
     `tool_use "model_only", and any display_name and model_name (the server fills them in for this run). ` +
     `Solve each cube from the pictures only. Keep going until the run ends, then reply with your result in one line.`;

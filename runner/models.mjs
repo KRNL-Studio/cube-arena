@@ -8,6 +8,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** Codex's effort past max, on the models that list it. Asked for by name only: sweeps and the catalog stop at max. */
+export const PERSISTENT = 'persistent';
 
 /**
  * Effort levels each Claude model really has (Anthropic's effort docs); the
@@ -89,7 +91,8 @@ export function resolveModel(model, effort, codexHome) {
   if (!name) return { error: `Can't tell the exact model from "${model}". Use a full model id (claude-opus-5-5, gpt-6-astra), not an alias.` };
   const efforts = effortsOf(model, listing);
   if (efforts.length === 0) return { agent, name, effort: null, label: name };
-  if (!efforts.includes(effort)) return { error: `${model} takes --effort ${efforts.join(', ')}` };
+  const persistent = effort === PERSISTENT && codexEfforts(model, listing)?.includes(PERSISTENT);
+  if (!efforts.includes(effort) && !persistent) return { error: `${model} takes --effort ${efforts.join(', ')}` };
   return { agent, name, effort, label: boardLabel(name, effort) };
 }
 
@@ -100,9 +103,10 @@ export function resolveModel(model, effort, codexHome) {
  */
 export const SWEEP_MODELS = [
   'claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5',
-  'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-opus-4-5',
-  'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5',
+  'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-opus-4-5',
+  'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5',
   'claude-haiku-5-5', 'claude-haiku-4-5',
-  'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-reserve',
+  'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol',
+  'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-reserve',
   'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5',
 ];
