@@ -5,7 +5,7 @@
 //   node scripts/build-catalog.mjs
 //
 // Sources: data/aa-models.json (Artificial Analysis's model list, refreshed by
-// hand), OpenRouter's public model list (fetched), the Claude Code and Codex
+// scripts/refresh-aa.mjs), OpenRouter's public model list (fetched), the Claude Code and Codex
 // model ids in runner/models.mjs, Cursor's model list in
 // data/cursor-models.txt (refreshed by hand: cursor-agent models > data/cursor-models.txt),
 // and the Muse Code ids below (checked by hand against Muse Code's model list).
@@ -87,7 +87,8 @@ const aa = JSON.parse(readFileSync(join(root, 'data/aa-models.json'), 'utf8')).m
 const res = await fetch('https://openrouter.ai/api/v1/models');
 if (!res.ok) throw new Error(`OpenRouter: ${res.status}`);
 const openrouter = (await res.json()).data.filter((m) => !m.id.includes(':') && !m.id.startsWith('~'));
-const codex = codexModels(join(homedir(), '.codex-bench'));
+// The everyday Codex's list: the benchmark's own is only as new as its last run.
+const codex = codexModels(join(homedir(), '.codex'));
 
 // Artificial Analysis name → OpenRouter id, where the names differ. Checked by hand.
 const ALIASES = {
@@ -99,6 +100,8 @@ const ALIASES = {
   'Mistral Large 4 Preview': 'mistralai/mistral-large-4-0',
   'Muse Glimmer': 'meta/muse-glimmer-30b',
   'DeepSeek V4 Flash Vision': 'deepseek/deepseek-v4-flash-vision-exp',
+  'Tencent Hy4': 'tencent/hy4',
+  'Tencent Hy4 Flash': 'tencent/hy4-flash',
 };
 
 const norm = (s) => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9.+]+/g, ' ').trim();
@@ -161,23 +164,26 @@ for (const b of bases.values()) {
 // rate-limited and may train on the cubes); until then they run with --via api
 // on the maker's own endpoint, at the maker's list price.
 // Each: { name, maker, released, openrouter, efforts, price: { input, output, cached } }.
-// Claude ids also run in Claude Code, under the name and efforts the runner gives them.
+// Claude ids also run in Claude Code, and GPT ids in Codex when it lists them,
+// under the name and efforts the runner gives them. wanted: false for a model
+// a newer one has already replaced.
 const NOT_ON_AA = {
-  'claude-fable-5-2': { maker: 'Anthropic', released: '2026-11-09', openrouter: 'anthropic/claude-fable-5.2', price: { input: 8, output: 40, cached: 0.2 } },
+  'gpt-6.2-astra': { maker: 'OpenAI', released: '2026-11-17', openrouter: 'openai/gpt-6.2-astra', wanted: false, price: { input: 8, output: 40, cached: 0.4 } },
 };
 for (const [id, extra] of Object.entries(NOT_ON_AA)) {
   if (entries.has(id)) continue;
   const orm = byId.get(extra.openrouter);
   const viaOr = usable(orm) ? orm.id : null;
   const cl = id.startsWith('claude-') ? id : null;
+  const cx = codex?.some((m) => m.slug === id) ? id : null;
   entries.set(id, {
     id,
-    name: cl ? claudeName(cl) : extra.name,
+    name: cl ? claudeName(cl) : cx ? codexName(cx, codex) : extra.name,
     maker: extra.maker,
     released: extra.released,
-    wanted: true,
-    efforts: cl ? effortsOf(cl, null) : viaOr ? orEfforts(orm) : extra.efforts,
-    via: { ...(cl && { 'claude-code': cl }), ...(viaOr && { openrouter: viaOr }) },
+    wanted: extra.wanted ?? true,
+    efforts: cl ? effortsOf(cl, null) : cx ? effortsOf(cx, codex) : viaOr ? orEfforts(orm) : extra.efforts,
+    via: { ...(cl && { 'claude-code': cl }), ...(cx && { codex: cx }), ...(viaOr && { openrouter: viaOr }) },
     price: viaOr ? { input: perMillion(orm.pricing.prompt), output: perMillion(orm.pricing.completion), cached: perMillion(orm.pricing.input_cache_read) } : extra.price,
     aa: null,
   });
